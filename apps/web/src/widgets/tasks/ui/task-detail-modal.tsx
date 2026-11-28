@@ -19,9 +19,11 @@ import { TaskStatusBadge } from './task-status-badge';
 
 import { AgentIcon } from '@/entities/agent/ui/agent-icon';
 import { routes } from '@/shared/config/routes';
+import { MessageCard } from '@/widgets/manager-chat/ui/message-extras';
 
 export function TaskDetailModal({
   task,
+  accountId,
   projectId,
   loading,
   agentsMap,
@@ -32,6 +34,7 @@ export function TaskDetailModal({
   onCancel,
 }: {
   task?: ProjectTask;
+  accountId?: string;
   projectId?: string;
   loading: boolean;
   agentsMap: Map<string, ProjectAgent>;
@@ -148,11 +151,20 @@ export function TaskDetailModal({
               </section>
             )}
 
+            {task.decisionId && accountId && projectId && (
+              <MessageCard
+                account={accountId}
+                project={projectId}
+                card={{ type: 'decision', id: task.decisionId }}
+                hideTask
+              />
+            )}
+
             <div className="flex flex-wrap gap-2">
               {task.decisionId && projectId && (
                 <Button
                   nativeButton={false}
-                  render={<Link href={routes.chat(projectId)} />}
+                  render={<Link href={routes.chat(projectId, undefined, task.decisionId)} />}
                   variant="outline"
                   size="sm"
                 >

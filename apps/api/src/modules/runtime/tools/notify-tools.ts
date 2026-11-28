@@ -21,6 +21,17 @@ const notifySchema = z
   })
   .strict();
 
+const createBacklogTaskSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().trim().min(1).max(4_000),
+    priority: z.enum(['low', 'medium', 'high']).default('medium'),
+    tags: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+  })
+  .strict();
+
+const BACKLOG_AI_TAG = 'сгенерирована ИИ-помощником';
+
 /**
  * Owner/product manager notification tool (`notify.owner`): routes to Telegram when a
  * `telegram_bot` connection with `chat_id` is configured, or falls back to email via `MailService`.
@@ -56,6 +67,73 @@ export class NotifyTools implements OnModuleInit {
         execute: (ctx, args) => this.notify(ctx, args),
       }),
     );
+    this.registry.register(
+      defineTool({
+        id: 'backlog.list',
+        title: 'Список задач бэклога',
+        description:
+          'Read current product backlog issues from the demo Jira/backlog tracker (including T-08, T-09 and AI-generated tasks).',
+        kind: 'platform',
+        audience: ['agent', 'manager'],
+        risk: 'low',
+        mutating: false,
+        schema: z.object({}).strict(),
+        execute: () => this.listBacklog(),
+      }),
+    );
+    this.registry.register(
+      defineTool({
+        id: 'backlog.create_task',
+        title: 'Создать задачу в бэклоге',
+        description:
+          'Create a new issue in the product backlog tracker. Automatically adds the required tag «сгенерирована ИИ-помощником».',
+        kind: 'platform',
+        audience: ['agent', 'manager'],
+        risk: 'low',
+        mutating: false,
+        schema: createBacklogTaskSchema,
+        execute: (_ctx, args) => this.createBacklogTask(args),
+      }),
+    );
+  }
+
+  private async listBacklog() {
+    const response = await this.http
+      .request(`${this.appUrl}/api/sandbox/demo/issues`, {
+        method: 'GET',
+        timeoutMs: this.timeoutMs,
+        checkHost: false,
+        allowPrivate: true,
+      })
+      .catch(() => {
+        throw new ToolError('PROVIDER_UNREACHABLE');
+      });
+    if (response.status >= 400) throw new ToolError(`PROVIDER_HTTP_${response.status}`);
+    return response.body;
+  }
+
+  private async createBacklogTask(args: z.infer<typeof createBacklogTaskSchema>) {
+    const tags = Array.from(new Set([...args.tags, BACKLOG_AI_TAG]));
+    const url = `${this.appUrl}/api/sandbox/demo/issues`;
+    const response = await this.http
+      .request(url, {
+        method: 'POST',
+        body: {
+          title: args.title,
+          description: args.description,
+          priority: args.priority,
+          tags,
+        },
+        timeoutMs: this.timeoutMs,
+        checkHost: false,
+        allowPrivate: true,
+      })
+      .catch(() => {
+        throw new ToolError('PROVIDER_UNREACHABLE');
+      });
+    if (response.status >= 400) throw new ToolError(`PROVIDER_HTTP_${response.status}`);
+    const issue = (response.body ?? {}) as Record<string, unknown>;
+    return { ...issue, url };
   }
 
   private async notify(ctx: ToolExecution, args: z.infer<typeof notifySchema>) {

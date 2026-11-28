@@ -91,7 +91,11 @@ export class KnowledgeWorker {
  * Extraction, chunking and embeddings. A source that fails stays visible with the reason;
  * only the last attempt marks it failed, so an intermediate retry is not shown to a person.
  */
-@Processor(QUEUES.KNOWLEDGE_INDEX, { concurrency: 2 })
+@Processor(QUEUES.KNOWLEDGE_INDEX, {
+  concurrency: 2,
+  lockDuration: 300_000,
+  stalledInterval: 120_000,
+})
 export class KnowledgeIndexProcessor extends LoggedWorkerHost {
   constructor(
     private readonly cls: ClsService<AppClsStore>,
