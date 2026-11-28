@@ -154,7 +154,7 @@ function CardFrame({ icon, children }: { icon: ReactNode; children: ReactNode })
   );
 }
 
-type CardProps = { account: string; project: string; card: ChatCard };
+type CardProps = { account: string; project: string; card: ChatCard; hideTask?: boolean };
 
 export function MessageCard(props: CardProps) {
   switch (props.card.type) {
@@ -203,7 +203,7 @@ function TaskCard({ account, project, card }: CardProps) {
   );
 }
 
-function DecisionCard({ account, project, card }: CardProps) {
+function DecisionCard({ account, project, card, hideTask = false }: CardProps) {
   const t = useTranslations('managerChat');
   const client = useQueryClient();
   const errorMessage = useErrorMessage();
@@ -234,45 +234,47 @@ function DecisionCard({ account, project, card }: CardProps) {
   const isPendingDecision = !status || status === 'pending';
 
   return (
-    <CardFrame icon={<Scale className="size-4" />}>
-      {query.isPending ? (
-        <Skeleton className="h-10" />
-      ) : query.data ? (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className="font-medium">{query.data.title}</strong>
-            {!isPendingDecision && (
-              <Badge variant={status === 'rejected' ? 'outline' : 'secondary'}>
-                {status === 'rejected' ? 'Отклонено' : status === 'accepted' ? 'Подтверждено' : 'Выполнено'}
-              </Badge>
-            )}
-          </div>
-          {query.data.meta && <span className="text-muted-foreground">{query.data.meta}</span>}
-          {(query.data.effect || query.data.cost) && (
-            <span className="text-muted-foreground">
-              {[query.data.effect, query.data.cost].filter(Boolean).join(' · ')}
-            </span>
-          )}
-          {query.data.taskId && (
-            <TaskCard account={account} project={project} card={{ id: query.data.taskId, type: 'task' }} />
-          )}
-          {isPendingDecision && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button size="sm" disabled={pending} onClick={() => accept.mutate()}>
-                {accept.isPending && <Spinner className="size-3.5" />}
-                {query.data.yesLabel ?? 'Подтвердить'}
-              </Button>
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => reject.mutate()}>
-                {reject.isPending && <Spinner className="size-3.5" />}
-                Отклонить
-              </Button>
+    <div id={`decision-${card.id}`} className="scroll-mt-8">
+      <CardFrame icon={<Scale className="size-4" />}>
+        {query.isPending ? (
+          <Skeleton className="h-10" />
+        ) : query.data ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="font-medium">{query.data.title}</strong>
+              {!isPendingDecision && (
+                <Badge variant={status === 'rejected' ? 'outline' : 'secondary'}>
+                  {status === 'rejected' ? 'Отклонено' : status === 'accepted' ? 'Подтверждено' : 'Выполнено'}
+                </Badge>
+              )}
             </div>
-          )}
-        </>
-      ) : (
-        <span className="text-muted-foreground">{t('cardError')}</span>
-      )}
-    </CardFrame>
+            {query.data.meta && <span className="text-muted-foreground">{query.data.meta}</span>}
+            {(query.data.effect || query.data.cost) && (
+              <span className="text-muted-foreground">
+                {[query.data.effect, query.data.cost].filter(Boolean).join(' · ')}
+              </span>
+            )}
+            {!hideTask && query.data.taskId && (
+              <TaskCard account={account} project={project} card={{ id: query.data.taskId, type: 'task' }} />
+            )}
+            {isPendingDecision && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button size="sm" disabled={pending} onClick={() => accept.mutate()}>
+                  {accept.isPending && <Spinner className="size-3.5" />}
+                  {query.data.yesLabel ?? 'Подтвердить'}
+                </Button>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => reject.mutate()}>
+                  {reject.isPending && <Spinner className="size-3.5" />}
+                  Отклонить
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <span className="text-muted-foreground">{t('cardError')}</span>
+        )}
+      </CardFrame>
+    </div>
   );
 }
 

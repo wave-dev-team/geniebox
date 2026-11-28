@@ -27,10 +27,11 @@ type ProfileTab = 'general' | 'notifications' | 'security';
 
 export const routes = {
   root: () => '/',
-  chat: (project?: string, conversation?: string) => {
+  chat: (project?: string, conversation?: string, decision?: string) => {
     if (!project) return '/chat';
     const params = new URLSearchParams({ project });
     if (conversation) params.set('conversation', conversation);
+    if (decision) params.set('decision', decision);
     return '/chat?' + params;
   },
   onboarding: (slug?: string) => (slug ? '/onboarding/' + encodeURIComponent(slug) : '/onboarding'),

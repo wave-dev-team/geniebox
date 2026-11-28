@@ -241,6 +241,7 @@ export function TasksBoard() {
       {taskId && (
         <TaskDetailModal
           task={selectedTask}
+          accountId={board.projectRef?.accountId}
           projectId={board.project?.id}
           loading={board.taskQuery.isLoading}
           agentsMap={agentsMap}

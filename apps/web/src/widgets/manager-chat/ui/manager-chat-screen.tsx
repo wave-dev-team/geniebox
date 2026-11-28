@@ -273,6 +273,8 @@ function Conversation({
   const tComposer = useTranslations('composer');
   const tHome = useTranslations('home');
   const router = useRouter();
+  const focusDecision = useSearchParams().get('decision');
+  const scrolledDecision = useRef<string | null>(null);
   const errorMessage = useErrorMessage();
   const projectRef = { accountId: account.id, id: project };
   const agents = useProjectAgents(projectRef);
@@ -311,6 +313,15 @@ function Conversation({
     observer.observe(inner);
     return () => observer.disconnect();
   }, [conversation]);
+
+  useEffect(() => {
+    if (!focusDecision || scrolledDecision.current === focusDecision) return;
+    const target = document.getElementById(`decision-${focusDecision}`);
+    if (!target) return;
+    scrolledDecision.current = focusDecision;
+    follow.current = false;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [focusDecision, rows.length]);
 
   const busy = rows.some((m) => m.status === 'streaming');
   const loading = agents.isPending || personal.isPending || (Boolean(conversation) && messages.isPending);
