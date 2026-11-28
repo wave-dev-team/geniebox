@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { ChatAction, ChatCard } from '@workspace/types';
+import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@workspace/ui/components/dialog';
 import { Skeleton } from '@workspace/ui/components/skeleton';
@@ -146,9 +147,9 @@ export function MessageActions({
 
 function CardFrame({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm">
+    <div className="flex items-start gap-3 rounded-xl border bg-card/80 p-4 text-sm shadow-xs">
       <span className="shrink-0 text-muted-foreground">{icon}</span>
-      <div className="grid min-w-0 flex-1 gap-1">{children}</div>
+      <div className="grid min-w-0 flex-1 gap-1.5">{children}</div>
     </div>
   );
 }
@@ -204,17 +205,48 @@ function TaskCard({ account, project, card }: CardProps) {
 
 function DecisionCard({ account, project, card }: CardProps) {
   const t = useTranslations('managerChat');
+  const client = useQueryClient();
+  const errorMessage = useErrorMessage();
+  const api = projectChat(account, project);
   const query = useQuery({
     queryKey: ['chat-card', account, project, 'decision', card.id],
-    queryFn: ({ signal }) => projectChat(account, project).decision(card.id, signal),
+    queryFn: ({ signal }) => api.decision(card.id, signal),
   });
+  const invalidate = () => {
+    void client.invalidateQueries({ queryKey: ['chat-card', account, project, 'decision', card.id] });
+    void client.invalidateQueries({ queryKey: ['project-tasks', account, project] });
+    void client.invalidateQueries({ queryKey: ['chat', account, project] });
+  };
+  const accept = useMutation({
+    mutationFn: () => api.acceptDecision(card.id),
+    onSuccess: () => toast.success('Решение подтверждено'),
+    onError: (err) => toast.error(errorMessage(err)),
+    onSettled: invalidate,
+  });
+  const reject = useMutation({
+    mutationFn: () => api.rejectDecision(card.id),
+    onSuccess: () => toast.info('Решение отклонено'),
+    onError: (err) => toast.error(errorMessage(err)),
+    onSettled: invalidate,
+  });
+  const pending = accept.isPending || reject.isPending;
+  const status = query.data?.status;
+  const isPendingDecision = !status || status === 'pending';
+
   return (
     <CardFrame icon={<Scale className="size-4" />}>
       {query.isPending ? (
         <Skeleton className="h-10" />
       ) : query.data ? (
         <>
-          <strong className="font-medium">{query.data.title}</strong>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="font-medium">{query.data.title}</strong>
+            {!isPendingDecision && (
+              <Badge variant={status === 'rejected' ? 'outline' : 'secondary'}>
+                {status === 'rejected' ? 'Отклонено' : status === 'accepted' ? 'Подтверждено' : 'Выполнено'}
+              </Badge>
+            )}
+          </div>
           {query.data.meta && <span className="text-muted-foreground">{query.data.meta}</span>}
           {(query.data.effect || query.data.cost) && (
             <span className="text-muted-foreground">
@@ -223,6 +255,18 @@ function DecisionCard({ account, project, card }: CardProps) {
           )}
           {query.data.taskId && (
             <TaskCard account={account} project={project} card={{ id: query.data.taskId, type: 'task' }} />
+          )}
+          {isPendingDecision && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button size="sm" disabled={pending} onClick={() => accept.mutate()}>
+                {accept.isPending && <Spinner className="size-3.5" />}
+                {query.data.yesLabel ?? 'Подтвердить'}
+              </Button>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => reject.mutate()}>
+                {reject.isPending && <Spinner className="size-3.5" />}
+                Отклонить
+              </Button>
+            </div>
           )}
         </>
       ) : (

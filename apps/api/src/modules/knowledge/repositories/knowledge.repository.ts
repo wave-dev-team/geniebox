@@ -43,6 +43,8 @@ export interface NodeInsert {
   title: string;
   body: string;
   status: KnowledgeStatus;
+  published_at?: Date | null;
+  published_by?: string | null;
   position: number;
   content_hash: string | null;
   source_id: string | null;

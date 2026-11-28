@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { cn } from '@workspace/ui/lib/utils';
+import { ChatMarkdown } from './chat-markdown';
 
 /** Time constant of the reveal: the backlog shrinks by ~63% every TAU ms. */
 const TAU_STREAMING_MS = 160;
@@ -58,27 +58,44 @@ export function StreamingText({
   streaming,
   className,
   waiting,
+  markdown = false,
 }: {
   text: string;
   streaming: boolean;
   className?: string;
   waiting: string;
+  markdown?: boolean;
 }) {
   const smooth = useSmoothText(text, streaming);
   if (streaming && !text) {
     return (
-      <p role="status" className={cn(className, 'animate-pulse text-sm text-muted-foreground')}>
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="flex gap-1" aria-hidden="true">
+          <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:-0.3s]" />
+          <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:-0.15s]" />
+          <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70" />
+        </span>
         {waiting}
       </p>
     );
   }
   if (!text) return null;
+  const cursor =
+    streaming || !smooth.done ? (
+      <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-foreground/50 align-text-bottom" />
+    ) : null;
+  if (markdown) {
+    return (
+      <div className={className}>
+        <ChatMarkdown text={smooth.text} />
+        {cursor}
+      </div>
+    );
+  }
   return (
     <p className={className}>
       {smooth.text}
-      {streaming || !smooth.done ? (
-        <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-foreground/60 align-text-bottom" />
-      ) : null}
+      {cursor}
     </p>
   );
 }

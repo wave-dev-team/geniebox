@@ -1,7 +1,17 @@
 'use client';
 
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
-import { Bot, Maximize2, MessageSquare, WandSparkles, X } from 'lucide-react';
+import {
+  Bot,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  FileSpreadsheet,
+  Maximize2,
+  MessageSquare,
+  WandSparkles,
+  X,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -9,7 +19,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import type { ChatRequest, Workspace } from '@workspace/types';
 import { Button } from '@workspace/ui/components/button';
-import { Marker, MarkerContent, MarkerIcon } from '@workspace/ui/components/marker';
+import { Marker, MarkerContent } from '@workspace/ui/components/marker';
 import { Skeleton } from '@workspace/ui/components/skeleton';
 import { Spinner } from '@workspace/ui/components/spinner';
 import {
@@ -72,10 +82,62 @@ type WorkMessageItem = {
   actions: Parameters<typeof MessageActions>[0]['actions'];
 };
 
+const FILE_PREFIX = /^\[(?:Загружен файл в базу знаний|Uploaded file to knowledge base): (.+)\]$/;
+
+function ManagerAvatar() {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm"
+    >
+      <WandSparkles className="size-3.5" />
+    </span>
+  );
+}
+
+function UserBubble({ text }: { text: string }) {
+  const files: string[] = [];
+  const lines: string[] = [];
+  for (const line of text.split('\n')) {
+    const match = FILE_PREFIX.exec(line.trim());
+    if (match?.[1]) files.push(match[1]);
+    else lines.push(line);
+  }
+  const body = lines.join('\n').trim();
+  return (
+    <div className="ml-auto flex max-w-[80%] flex-col items-end gap-1.5">
+      {files.length > 0 && (
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {files.map((name, index) => (
+            <span
+              key={`${name}-${index}`}
+              className="inline-flex max-w-64 items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xs"
+            >
+              <FileSpreadsheet className="size-3.5 shrink-0 text-emerald-600" />
+              <span className="truncate">{name}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      {body && (
+        <p className="rounded-2xl rounded-br-md bg-muted px-4 py-2.5 text-[15px] leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          {body}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TaskStatusIcon({ status }: { status: string | undefined }) {
+  if (status === 'planned' || status === 'running' || !status) return <Spinner className="size-3.5" />;
+  if (status === 'done') return <CircleCheck className="size-3.5 text-emerald-500" />;
+  if (status === 'waiting') return <CircleDashed className="size-3.5 text-amber-500" />;
+  return <CircleX className="size-3.5 text-destructive" />;
+}
+
 function WorkTraceBlock({
   messages,
   agents,
-  partial,
   account,
   project,
   conversation,
@@ -85,7 +147,6 @@ function WorkTraceBlock({
 }: {
   messages: WorkMessageItem[];
   agents: Array<{ id: string; displayName: string; kind: string }>;
-  partial: Record<string, string | undefined>;
   account: string;
   project: string;
   conversation: string | undefined;
@@ -108,69 +169,70 @@ function WorkTraceBlock({
     })),
   });
   const streaming = messages.some((m) => m.status === 'streaming');
-  const taskRunning = taskQueries.some((q) => q.data?.status === 'planned' || q.data?.status === 'running');
+  const taskRunning = taskQueries.some(
+    (q) => q.isPending || q.data?.status === 'planned' || q.data?.status === 'running',
+  );
   const inProgress = streaming || taskRunning;
+  const notes = messages.filter((m) => !m.cards.some((c) => c.type === 'task') && m.text.trim());
+  const steps = taskIds.length + notes.length;
   const surfaceCards = messages.flatMap((m) =>
     m.cards.filter((c) => c.type === 'decision' || c.type === 'chart'),
   );
   const surfaceActions = messages.flatMap((m) => m.actions);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="ml-10 flex flex-col gap-3">
       <TraceCollapsible defaultOpen={false}>
-        <Marker variant="border">
-          <MarkerIcon>
-            {inProgress ? (
-              <Spinner className="size-3" />
-            ) : (
-              <span className="size-2 rounded-full bg-emerald-500" />
-            )}
-          </MarkerIcon>
-          <MarkerContent>
-            {inProgress ? 'Анализирую данные…' : `Выполнено · ${messages.length}`}
-          </MarkerContent>
-          <TraceCollapsibleTrigger className="ml-auto">Детали</TraceCollapsibleTrigger>
-        </Marker>
+        <TraceCollapsibleTrigger>
+          {inProgress ? (
+            <Spinner className="size-3" />
+          ) : (
+            <CircleCheck className="size-3.5 text-emerald-500" />
+          )}
+          <span>
+            {inProgress ? 'Собираю и анализирую данные…' : `Анализ выполнен · шагов: ${steps || 1}`}
+          </span>
+        </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
-          <Trace>
-            {messages.map((message) => {
-              const liveText = partial[message.id];
-              const isStreaming = message.status === 'streaming';
-              const value = isStreaming && liveText?.startsWith(message.text) ? liveText : message.text;
+          <Trace className="mt-1">
+            {taskQueries.map((query, index) => {
+              const task = query.data;
+              return (
+                <TraceLine key={taskIds[index]}>
+                  <TraceIcon>
+                    <TaskStatusIcon status={task?.status} />
+                  </TraceIcon>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <TraceTitle className="font-medium text-foreground/90">{task?.title ?? '…'}</TraceTitle>
+                    {task && (
+                      <span className="text-[11px] text-muted-foreground">
+                        {t(`cardTaskStatus.${task.status}`)}
+                        {task.progressText ? ` · ${task.progressText}` : ''}
+                      </span>
+                    )}
+                    {task?.result && (
+                      <p className="line-clamp-4 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                        {task.result}
+                      </p>
+                    )}
+                  </div>
+                </TraceLine>
+              );
+            })}
+            {notes.map((message) => {
               const author = agents.find(({ id }) => id === message.agentId);
-              const taskCards = message.cards.filter((c) => c.type === 'task');
               return (
                 <TraceLine key={message.id}>
                   <TraceIcon>
-                    {author?.kind === 'agent' ? (
-                      <Bot className="size-3.5" />
-                    ) : (
-                      <WandSparkles className="size-3.5" />
-                    )}
+                    <Bot className="size-3.5" />
                   </TraceIcon>
-                  <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <TraceTitle className="font-medium text-foreground/80">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <TraceTitle className="font-medium text-foreground/90">
                       {author?.displayName ?? t('manager')}
                     </TraceTitle>
-                    {(value || isStreaming) && (
-                      <StreamingText
-                        text={value}
-                        streaming={isStreaming}
-                        waiting={t('generating')}
-                        className={cn(
-                          'text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground',
-                          message.status === 'failed' && 'text-destructive',
-                        )}
-                      />
-                    )}
-                    {taskCards.map((card) => (
-                      <MessageCard
-                        key={`${card.type}-${card.id}`}
-                        account={account}
-                        project={project}
-                        card={card}
-                      />
-                    ))}
+                    <p className="line-clamp-4 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                      {message.text}
+                    </p>
                   </div>
                 </TraceLine>
               );
@@ -323,7 +385,7 @@ function Conversation({
       >
         <div
           ref={content}
-          className={cn('mx-auto flex w-full flex-col gap-5 py-6', width)}
+          className={cn('mx-auto flex w-full flex-col gap-6 py-8', width)}
           role="log"
           aria-live="off"
           aria-label={t('history')}
@@ -381,21 +443,35 @@ function Conversation({
             </div>
           )}
           {(() => {
-            const isInternal = (msg: (typeof rows)[number]) => {
+            const isInternal = (msg: (typeof rows)[number], index: number) => {
               if (msg.role === 'user' || msg.notificationKind) return false;
               const author = agents.data?.find(({ id }) => id === msg.agentId);
               if (author?.kind === 'agent') return true;
               const hasTaskCard = msg.cards.some((c) => c.type === 'task');
               const hasBusinessCard = msg.cards.some((c) => c.type === 'decision' || c.type === 'chart');
               const hasPendingAction = msg.actions.some((a) => a.status !== 'done' && a.status !== 'expired');
-              return hasTaskCard && !hasBusinessCard && !hasPendingAction;
+              if (!hasTaskCard || hasBusinessCard || hasPendingAction) return false;
+              if (msg.text.trim().length <= 180) return true;
+              for (let j = index + 1; j < rows.length; j += 1) {
+                const next = rows[j]!;
+                if (next.role === 'user') break;
+                const nextAuthor = agents.data?.find(({ id }) => id === next.agentId);
+                if (
+                  nextAuthor?.kind !== 'agent' &&
+                  !next.notificationKind &&
+                  !next.cards.some((c) => c.type === 'task')
+                ) {
+                  return true;
+                }
+              }
+              return false;
             };
             const grouped: Array<
               | { kind: 'single'; message: (typeof rows)[number] }
               | { kind: 'trace'; messages: (typeof rows)[number][] }
             > = [];
-            for (const msg of rows) {
-              if (isInternal(msg)) {
+            for (const [index, msg] of rows.entries()) {
+              if (isInternal(msg, index)) {
                 const last = grouped[grouped.length - 1];
                 if (last?.kind === 'trace') last.messages.push(msg);
                 else grouped.push({ kind: 'trace', messages: [msg] });
@@ -410,7 +486,6 @@ function Conversation({
                     key={item.messages[0]!.id}
                     messages={item.messages}
                     agents={agents.data ?? []}
-                    partial={partial}
                     account={account.id}
                     project={project}
                     conversation={conversation}
@@ -422,24 +497,20 @@ function Conversation({
               }
               const message = item.message;
               if (message.role === 'user') {
-                return (
-                  <p
-                    key={message.id}
-                    className="ml-auto max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 text-[15px] wrap-anywhere whitespace-pre-wrap"
-                  >
-                    {message.text}
-                  </p>
-                );
+                return <UserBubble key={message.id} text={message.text} />;
               }
               if (message.notificationKind) {
                 return (
-                  <article key={message.id} className="grid gap-2 rounded-xl border bg-muted/40 px-4 py-3">
-                    <p className="text-xs font-medium text-muted-foreground">{t('projectNotice')}</p>
-                    <p className="text-sm font-medium">{t(`notices.${message.notificationKind}`)}</p>
+                  <div key={message.id} className="flex flex-col gap-2">
+                    <Marker variant="separator">
+                      <MarkerContent className="px-2">
+                        {t(`notices.${message.notificationKind}`)}
+                      </MarkerContent>
+                    </Marker>
                     {message.cards.map((card) => (
                       <MessageCard key={card.id} account={account.id} project={project} card={card} />
                     ))}
-                  </article>
+                  </div>
                 );
               }
               const liveText = partial[message.id];
@@ -449,22 +520,18 @@ function Conversation({
               const visibleCards = message.cards.filter((card) => card.type !== 'task');
               return (
                 <article key={message.id} className="flex gap-3">
-                  <span
-                    className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border"
-                    title={author?.displayName ?? t('manager')}
-                  >
-                    <WandSparkles className="size-3.5" />
-                  </span>
-                  <div className="flex min-w-0 flex-1 flex-col gap-3">
+                  <ManagerAvatar />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <span className="text-sm leading-7 font-medium">
+                      {author?.displayName ?? t('manager')}
+                    </span>
                     {(value || streaming) && (
                       <StreamingText
+                        markdown
                         text={value}
                         streaming={streaming}
-                        waiting={t('generating')}
-                        className={cn(
-                          'text-[15px] leading-relaxed wrap-anywhere whitespace-pre-wrap',
-                          message.status === 'failed' && 'text-muted-foreground',
-                        )}
+                        waiting={t('working')}
+                        className={cn(message.status === 'failed' && 'opacity-70')}
                       />
                     )}
                     {message.status === 'failed' && (

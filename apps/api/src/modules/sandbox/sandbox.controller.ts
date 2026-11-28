@@ -9,11 +9,9 @@ import {
   Query,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
 
 import { Public } from '../../common/decorators/public.decorator.js';
-import type { Env } from '../../config/env.schema.js';
 import {
   type CreateDemoIssueInput,
   DemoSandboxService,
@@ -23,14 +21,9 @@ import {
 @ApiTags('sandbox')
 @Controller({ path: 'sandbox/demo', version: VERSION_NEUTRAL })
 export class DemoSandboxController {
-  private readonly enabled: boolean;
+  private readonly enabled = true;
 
-  constructor(
-    private readonly sandbox: DemoSandboxService,
-    config: ConfigService<Env, true>,
-  ) {
-    this.enabled = config.get('DEMO_SANDBOX_ENABLED', { infer: true });
-  }
+  constructor(private readonly sandbox: DemoSandboxService) {}
 
   private assertEnabled(): void {
     if (!this.enabled) throw new NotFoundException();

@@ -106,7 +106,7 @@ export class ConversationTurn {
     const prior = recent.filter(
       (message) =>
         message.id !== reply.id &&
-        message.created_at.getTime() < reply.created_at.getTime() &&
+        message.created_at.getTime() <= reply.created_at.getTime() &&
         message.status === 'done' &&
         message.role !== 'system' &&
         message.text.trim(),

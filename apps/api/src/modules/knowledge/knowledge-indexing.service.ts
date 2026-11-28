@@ -125,6 +125,7 @@ export class KnowledgeIndexingService {
           await tx.db.deleteFrom('knowledge_nodes').where('id', 'in', ids).execute();
         }
       } else {
+        const now = new Date();
         const folder = await this.repo.insertNode(tx.db, {
           account_id: tx.accountId,
           project_id: projectId,
@@ -133,6 +134,8 @@ export class KnowledgeIndexingService {
           title: document.title.slice(0, 120),
           body: '',
           status: 'published',
+          published_at: now,
+          published_by: source.created_by,
           position: 0,
           content_hash: null,
           source_id: sourceId,
@@ -143,6 +146,7 @@ export class KnowledgeIndexingService {
       }
 
       const pages = groupParts(document.parts);
+      const publishedAt = new Date();
       let position = await this.repo.nextPosition(tx.db, projectId, parentId);
       for (const page of pages) {
         const node = await this.repo.insertNode(tx.db, {
@@ -153,6 +157,8 @@ export class KnowledgeIndexingService {
           title: page.title.slice(0, 120),
           body: page.text.slice(0, 180_000),
           status: 'published',
+          published_at: publishedAt,
+          published_by: source.created_by,
           position,
           content_hash: sha256(`${page.title}\n${page.text}`),
           source_id: sourceId,
@@ -188,7 +194,11 @@ export class KnowledgeIndexingService {
     });
 
     for (const pageId of pageIds) {
-      await this.indexNode(projectId, pageId);
+      try {
+        await this.indexNode(projectId, pageId);
+      } catch (error) {
+        this.logger.warn({ err: error, projectId, pageId }, 'failed to index extracted page');
+      }
     }
   }
 

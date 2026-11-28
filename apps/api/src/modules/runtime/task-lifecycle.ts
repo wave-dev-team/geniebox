@@ -38,24 +38,28 @@ export class TaskLifecycle {
     outcome: { status: 'done' | 'cancelled'; result: string; summary?: string | null },
     cards: Card[] = [],
   ): Promise<boolean> {
-    return this.accountDb.transaction(async (tx) => {
-      const moved = await this.tasks.transition(tx.db, task.id, from, {
+    const moved = await this.accountDb.transaction(async (tx) => {
+      const updated = await this.tasks.transition(tx.db, task.id, from, {
         status: outcome.status,
         result: outcome.result.slice(0, 2000),
         summary: outcome.summary?.slice(0, 200) ?? null,
         finished_at: new Date(),
         ...(outcome.status === 'done' ? { progress_pct: 100 } : {}),
       });
-      if (!moved) return false;
+      if (!updated) return undefined;
       await this.tasks.closeSteps(tx.db, task.id, outcome.status === 'done' ? 'done' : 'failed');
-      await this.afterRun(tx, moved, outcome.result);
-      await this.say(tx, moved, outcome.result, [{ type: 'task', id: task.id }, ...cards]);
-      await this.record(tx, moved, `tasks.${outcome.status}`);
-      if (outcome.status === 'done') await this.finished(tx, moved, 'done');
-      await this.maybeWakeParent(tx, moved);
-      if (outcome.status === 'done') await this.maybeWakeManager(tx, moved);
-      return true;
+      await this.afterRun(tx, updated, outcome.result);
+      await this.say(tx, updated, outcome.result, [{ type: 'task', id: task.id }, ...cards]);
+      await this.record(tx, updated, `tasks.${outcome.status}`);
+      if (outcome.status === 'done') await this.finished(tx, updated, 'done');
+      await this.maybeWakeParent(tx, updated);
+      return updated;
     });
+    if (!moved) return false;
+    if (outcome.status === 'done') {
+      await this.accountDb.transaction((tx) => this.maybeWakeManager(tx, moved));
+    }
+    return true;
   }
 
   async fail(task: TaskRow, error: TaskError): Promise<void> {
